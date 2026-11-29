@@ -22,7 +22,10 @@
 //
 // Parsing does not: SignatureFromBytes and SignatureFromDER accept high-s,
 // because whether it is allowed is a policy of the protocol rather than a
-// property of the encoding. Verify and Recover both reject it.
+// property of the encoding. Verify and Recover both reject it. IsLowS
+// checks a parsed signature against that rule, and Normalize brings one
+// from elsewhere into the low half, reporting the recovery-id flip that
+// comes with it. Order and HalfOrder give the bounds themselves.
 //
 // # Recovery
 //
@@ -67,3 +70,31 @@ const (
 // dcrd packs a recoverable signature as <27+id+4><R><S>, where the +4
 // marks a compressed key.
 const compactRecoveryBase = 27 + 4
+
+// order is n, the order of the group, and halfOrder is ⌊n/2⌋: the largest s
+// a low-s signature may carry.
+var (
+	order = [SeckeyLen]byte{
+		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe,
+		0xba, 0xae, 0xdc, 0xe6, 0xaf, 0x48, 0xa0, 0x3b, 0xbf, 0xd2, 0x5e, 0x8c, 0xd0, 0x36, 0x41, 0x41,
+	}
+	halfOrder = [SeckeyLen]byte{
+		0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0x5d, 0x57, 0x6e, 0x73, 0x57, 0xa4, 0x50, 0x1d, 0xdf, 0xe9, 0x2f, 0x46, 0x68, 0x1b, 0x20, 0xa0,
+	}
+)
+
+// Order returns n, the order of the group, big-endian. Every private key
+// and every half of a signature is a scalar below it.
+//
+// It is a function rather than a variable so that no caller can change it
+// for everyone else.
+func Order() [SeckeyLen]byte {
+	return order
+}
+
+// HalfOrder returns ⌊n/2⌋, big-endian: the largest s a low-s signature may
+// carry. Verify and Recover reject anything above it; see IsLowS.
+func HalfOrder() [SeckeyLen]byte {
+	return halfOrder
+}

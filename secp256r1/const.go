@@ -13,6 +13,10 @@
 // reimplementing curve arithmetic: no hedged signing (crypto/ecdsa already
 // mixes fresh entropy into every signature), no high-s rejection (a
 // Bitcoin policy, not part of FIPS 186-5), and no public key recovery.
+//
+// High-s is still something a caller can deal with: IsLowS reports it and
+// Normalize removes it, for verifiers outside this package that hold P-256
+// signatures to the low half. Order and HalfOrder give the bounds.
 package secp256r1
 
 const (
@@ -34,3 +38,29 @@ const (
 	// SharedSecretLen is the byte length of what ECDH returns.
 	SharedSecretLen = 32
 )
+
+// order is n, the order of P-256's group, and halfOrder is ⌊n/2⌋.
+var (
+	order = [SeckeyLen]byte{
+		0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xbc, 0xe6, 0xfa, 0xad, 0xa7, 0x17, 0x9e, 0x84, 0xf3, 0xb9, 0xca, 0xc2, 0xfc, 0x63, 0x25, 0x51,
+	}
+	halfOrder = [SeckeyLen]byte{
+		0x7f, 0xff, 0xff, 0xff, 0x80, 0x00, 0x00, 0x00, 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+		0xde, 0x73, 0x7d, 0x56, 0xd3, 0x8b, 0xcf, 0x42, 0x79, 0xdc, 0xe5, 0x61, 0x7e, 0x31, 0x92, 0xa8,
+	}
+)
+
+// Order returns n, the order of P-256's group, big-endian.
+//
+// It is a function rather than a variable so that no caller can change it
+// for everyone else.
+func Order() [SeckeyLen]byte {
+	return order
+}
+
+// HalfOrder returns ⌊n/2⌋, big-endian: the bound a protocol that wants
+// unique signatures holds s to. This package does not; see IsLowS.
+func HalfOrder() [SeckeyLen]byte {
+	return halfOrder
+}

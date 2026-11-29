@@ -3,6 +3,7 @@ package secp256k1
 import (
 	"bytes"
 	"encoding/hex"
+	"math/big"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -151,4 +152,116 @@ func TestSignatureString(t *testing.T) {
 
 	b := sig.Bytes()
 	assert.Equal(t, hex.EncodeToString(b[:]), sig.String())
+}
+
+func TestOrderAndHalfOrder(t *testing.T) {
+	n := new(big.Int).SetBytes(mustHex(t, curveOrder))
+
+	got := Order()
+	assert.Equal(t, mustHex(t, curveOrder), got[:])
+
+	half := HalfOrder()
+	assert.Equal(t, 0, new(big.Int).Rsh(n, 1).Cmp(new(big.Int).SetBytes(half[:])))
+}
+
+func TestOrderIsACopy(t *testing.T) {
+	got := Order()
+	got[0] = 0
+	again := Order()
+	assert.Equal(t, mustHex(t, curveOrder), again[:])
+}
+
+func TestSignatureRAndS(t *testing.T) {
+	sig, _, _ := testSignature(t)
+
+	b := sig.Bytes()
+	r, s := sig.R(), sig.S()
+	assert.Equal(t, b[:SignatureScalarLen], r[:])
+	assert.Equal(t, b[SignatureScalarLen:], s[:])
+}
+
+func TestIsLowS(t *testing.T) {
+	for range 100 {
+		sig, _, _ := testSignature(t)
+
+		assert.True(t, sig.IsLowS(), "Sign must produce low-s")
+		assert.False(t, negateS(t, sig).IsLowS())
+	}
+}
+
+func TestIsLowSAtTheBoundary(t *testing.T) {
+	half := HalfOrder()
+	above := new(big.Int).Add(new(big.Int).SetBytes(half[:]), big.NewInt(1))
+
+	atHalf := make([]byte, SignatureCompactLen)
+	copy(atHalf, scalarN(t, 1))
+	copy(atHalf[SignatureScalarLen:], half[:])
+	sigAtHalf, err := SignatureFromBytes(atHalf)
+	require.NoError(t, err)
+	assert.True(t, sigAtHalf.IsLowS(), "s = n/2 is low")
+
+	justAbove := make([]byte, SignatureCompactLen)
+	copy(justAbove, scalarN(t, 1))
+	above.FillBytes(justAbove[SignatureScalarLen:])
+	sigAbove, err := SignatureFromBytes(justAbove)
+	require.NoError(t, err)
+	assert.False(t, sigAbove.IsLowS(), "s = n/2 + 1 is high")
+}
+
+func TestNormalizeLowSIsAnEqualCopy(t *testing.T) {
+	sig, _, _ := testSignature(t)
+
+	out, flipped := sig.Normalize()
+	assert.False(t, flipped)
+	assert.True(t, sig.Equal(out))
+	assert.NotSame(t, sig, out)
+}
+
+func TestNormalizeUndoesMalleation(t *testing.T) {
+	for range 100 {
+		k, _ := randKeyPair(t)
+		d := randDigest(t)
+		sig, id, err := SignRecoverable(k, d)
+		require.NoError(t, err)
+
+		high := negateS(t, sig)
+		require.True(t, isHighS(t, high))
+
+		out, flipped := high.Normalize()
+		assert.True(t, flipped)
+		assert.True(t, out.IsLowS())
+		assert.True(t, sig.Equal(out), "normalising (r, n-s) gives back (r, s)")
+		assert.True(t, Verify(k.PublicKey(), d, out))
+
+		recovered, err := Recover(d, out, id)
+		require.NoError(t, err)
+		assert.True(t, recovered.Equal(k.PublicKey()))
+	}
+}
+
+func TestNormalizeFlipsTheRecoveryIDOfTheHighForm(t *testing.T) {
+	k, _ := randKeyPair(t)
+	d := randDigest(t)
+	sig, id, err := SignRecoverable(k, d)
+	require.NoError(t, err)
+
+	high := negateS(t, sig)
+	highKey, err := recoverAllowingHighS(t, d, high, id^1)
+	require.NoError(t, err)
+	assert.True(t, highKey.Equal(k.PublicKey()), "the high form recovers with the flipped id")
+
+	out, flipped := high.Normalize()
+	require.True(t, flipped)
+	recovered, err := Recover(d, out, id)
+	require.NoError(t, err)
+	assert.True(t, recovered.Equal(k.PublicKey()), "after Normalize the id flips back")
+}
+
+func TestNormalizeDoesNotModifyItsReceiver(t *testing.T) {
+	sig, _, _ := testSignature(t)
+	high := negateS(t, sig)
+	before := high.Bytes()
+
+	_, _ = high.Normalize()
+	assert.Equal(t, before, high.Bytes())
 }

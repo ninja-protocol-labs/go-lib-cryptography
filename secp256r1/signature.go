@@ -119,6 +119,51 @@ func (sig *Signature) String() string {
 	return encoding.Hex.Encode(b[:])
 }
 
+// R returns r, the first half of the signature, big-endian.
+func (sig *Signature) R() [SignatureScalarLen]byte {
+	return sig.r
+}
+
+// S returns s, the second half of the signature, big-endian.
+func (sig *Signature) S() [SignatureScalarLen]byte {
+	return sig.s
+}
+
+// IsLowS reports whether s is at most HalfOrder.
+//
+// Nothing in this package requires it — FIPS 186-5 has no such rule and
+// Verify accepts both forms — but verifiers elsewhere do: OpenZeppelin's
+// P256 library, for one, rejects high-s so that a signature is a unique
+// value. This is how a caller checks before handing a signature over.
+func (sig *Signature) IsLowS() bool {
+	_, s := sig.scalars()
+	return s.Cmp(new(big.Int).SetBytes(halfOrder[:])) <= 0
+}
+
+// Normalize returns the low-s form of sig, (r, n-s) when s is above
+// HalfOrder, and whether it had to negate s. Both forms verify here; the
+// low one is what verifiers that insist on uniqueness accept.
+//
+// P-256 signatures carry no recovery id, so unlike secp256k1 there is
+// nothing else for the caller to adjust. SignatureFromBytes does not
+// range-check s against n, so an s at or above n comes back unchanged and
+// false: it is not a signature either form of which is valid.
+func (sig *Signature) Normalize() (*Signature, bool) {
+	out := *sig
+	if sig.IsLowS() {
+		return &out, false
+	}
+
+	n := new(big.Int).SetBytes(order[:])
+	_, s := sig.scalars()
+	if s.Cmp(n) >= 0 {
+		return &out, false
+	}
+
+	new(big.Int).Sub(n, s).FillBytes(out.s[:])
+	return &out, true
+}
+
 func (sig *Signature) scalars() (r, s *big.Int) {
 	return new(big.Int).SetBytes(sig.r[:]), new(big.Int).SetBytes(sig.s[:])
 }
