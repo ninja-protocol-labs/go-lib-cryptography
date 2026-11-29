@@ -113,6 +113,45 @@ func (sig *Signature) String() string {
 	return encoding.Hex.Encode(b[:])
 }
 
+// R returns r, the first half of the signature, big-endian.
+func (sig *Signature) R() [SignatureScalarLen]byte {
+	return sig.r
+}
+
+// S returns s, the second half of the signature, big-endian.
+func (sig *Signature) S() [SignatureScalarLen]byte {
+	return sig.s
+}
+
+// IsLowS reports whether s is at most HalfOrder: the form Sign produces and
+// the only one Verify and Recover accept.
+//
+// Parsing accepts either, so this is how a caller holding a signature from
+// elsewhere finds out before verification does.
+func (sig *Signature) IsLowS() bool {
+	_, s := sig.scalars()
+	return !s.IsOverHalfOrder()
+}
+
+// Normalize returns the low-s form of sig and whether s had to be negated.
+//
+// The two forms (r, s) and (r, n-s) are the same signature as far as the
+// curve is concerned, so this changes no meaning — but negating s flips the
+// low bit of the recovery id, and the caller has to apply that flip to the
+// id it carries, or Recover will reconstruct a different key. A low-s
+// signature comes back as an equal copy and false.
+func (sig *Signature) Normalize() (*Signature, bool) {
+	out := *sig
+	_, s := sig.scalars()
+	if !s.IsOverHalfOrder() {
+		return &out, false
+	}
+
+	s.Negate()
+	s.PutBytes(&out.s)
+	return &out, true
+}
+
 // scalars is sig in the form dcrd takes; both halves were range-checked at
 // construction, so the overflow flags cannot fire.
 func (sig *Signature) scalars() (secp256k1.ModNScalar, secp256k1.ModNScalar) {

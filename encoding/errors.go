@@ -22,4 +22,11 @@ var (
 	// a bad length, a missing separator, or padding where there should be
 	// none.
 	ErrMalformed = errors.New("encoding: malformed input")
+
+	// ErrNegative means an integer encoder was given a negative value,
+	// which has no hex literal.
+	ErrNegative = errors.New("encoding: negative integer")
+
+	// ErrOverflow means a decoded integer does not fit the requested width.
+	ErrOverflow = errors.New("encoding: integer overflows the destination width")
 )

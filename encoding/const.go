@@ -44,6 +44,16 @@
 //
 // It reports an error unless the input decodes to exactly len(dst) bytes,
 // which is a check the standard library's decoders leave to the caller.
+//
+// # Hex integers
+//
+// Hex alone also writes integers: EncodeBig and DecodeBig for *big.Int,
+// EncodeUint64 and DecodeUint64 for uint64. A hex integer literal is older
+// than any protocol that uses one, so it passes the test above. It is a
+// different shape from bytes — no leading zeros on the way out, an odd
+// digit count allowed on the way in — which is why it has its own methods
+// rather than riding on Encode and Decode. Rules a particular protocol adds
+// on top, such as rejecting leading zeros, belong to that protocol.
 package encoding
 
 // Base58Alphabet is the alphabet base58 is written in here: the 62
