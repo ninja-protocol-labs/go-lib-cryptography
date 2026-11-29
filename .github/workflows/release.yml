@@ -81,25 +81,38 @@ jobs:
             # asks the proxy for the version, which is what makes it fetch
             # and cache the module, and is what pkg.go.dev indexes from.
             # It needs the repository to be public.
+            #
+            # The proxy caches a failed lookup on .info, so this checks .mod,
+            # .zip and the checksum database instead and waits up to 30 minutes.
             - name: Warm the module proxy
-              env:
-                  GOPROXY: proxy.golang.org
-                  GOFLAGS: -mod=mod
               run: |
-                  for i in 1 2 3 4 5; do
-                      if go list -m "$(go list -m)@${GITHUB_REF_NAME}"; then
+                  module="$(go list -m)"
+                  escaped="$(printf '%s' "$module" | sed -E 's/([A-Z])/!\L\1/g')"
+                  base="https://proxy.golang.org/${escaped}/@v"
+                  version="${GITHUB_REF_NAME}"
+                  for i in $(seq 1 30); do
+                      curl -fsS -o /dev/null "${base}/list" || true
+                      if curl -fsS -o /dev/null "${base}/${version}.mod" &&
+                          curl -fsS -o /dev/null "${base}/${version}.zip" &&
+                          curl -fsS "https://sum.golang.org/lookup/${module}@${version}"; then
+                          echo "proxy serves ${module}@${version}"
                           exit 0
                       fi
-                      echo "proxy has not seen the tag yet; retrying in ${i}0s"
-                      sleep "${i}0"
+                      echo "proxy has not served ${version} yet (attempt ${i}/30); retrying in 60s"
+                      sleep 60
                   done
-                  echo "::error::the proxy did not serve ${GITHUB_REF_NAME}"
+                  echo "::error::the proxy did not serve ${module}@${version} within 30 minutes"
                   exit 1
 
+            # A release made from the UI or by an earlier attempt is kept as is.
             - name: Create the GitHub release
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
+                  if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+                      echo "release ${GITHUB_REF_NAME} already exists; leaving it as it is"
+                      exit 0
+                  fi
                   gh release create "${GITHUB_REF_NAME}" \
                       --title "${GITHUB_REF_NAME}" \
                       --generate-notes \
