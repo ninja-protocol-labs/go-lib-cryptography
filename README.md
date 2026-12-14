@@ -19,7 +19,7 @@ No cgo, no nested package hierarchy, no interfaces to learn — every package
 sits directly under the module root and they all have the same shape.
 
 ```sh
-go get github.com/ninja-protocol-labs/go-lib-cryptography@v0.1.0
+go get github.com/ninja-protocol-labs/go-lib-cryptography@v0.3.0
 ```
 
 Requires Go 1.27. API documentation is available on

@@ -35,6 +35,14 @@
 // that the id belongs to the exact signature it came from: negating s
 // flips it, so a malleated signature needs the other id.
 //
+// # Shared points and tweaks
+//
+// SharedPoint returns the raw ECDH point rather than a hash of it, because
+// protocols hash it differently (ERC-5564 keccaks the compressed point,
+// libsecp256k1 SHA-256s it). TweakAdd adds a scalar to a private key, or
+// that scalar times G to a public key, with libsecp256k1's rules: the
+// tweak must be below n and the result must not be zero or infinity.
+//
 // # Implementation
 //
 // Pure Go. This package once bound libsecp256k1 through cgo; the pure-Go
