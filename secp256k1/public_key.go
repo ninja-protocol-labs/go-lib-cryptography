@@ -69,6 +69,38 @@ func (k *PublicKey) String() string {
 	return encoding.Hex.Encode(k.key[:])
 }
 
+// TweakAdd returns k + t·G, as libsecp256k1's pubkey_tweak_add does. t
+// must be a 32-byte scalar below n, and the sum must not be infinity.
+func (k *PublicKey) TweakAdd(t []byte) (*PublicKey, error) {
+	var (
+		ts       secp256k1.ModNScalar
+		tg, p, r secp256k1.JacobianPoint
+		tb       [SeckeyLen]byte
+		out      [PubkeyCompressedLen]byte
+	)
+
+	if len(t) != SeckeyLen {
+		return nil, ErrInvalidTweak
+	}
+	copy(tb[:], t)
+	if ts.SetBytes(&tb) != 0 {
+		return nil, ErrInvalidTweak
+	}
+
+	secp256k1.ScalarBaseMultNonConst(&ts, &tg)
+	k.point().AsJacobian(&p)
+	secp256k1.AddNonConst(&p, &tg, &r)
+	if (r.X.IsZero() && r.Y.IsZero()) || r.Z.IsZero() {
+		return nil, ErrInvalidTweak
+	}
+
+	r.ToAffine()
+	copy(out[:], secp256k1.NewPublicKey(&r.X, &r.Y).SerializeCompressed())
+	return &PublicKey{
+		key: out,
+	}, nil
+}
+
 // point is k in the form dcrd's verification takes; k.key parsed at
 // construction, so the error cannot fire.
 func (k *PublicKey) point() *secp256k1.PublicKey {

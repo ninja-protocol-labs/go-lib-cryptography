@@ -32,4 +32,8 @@ var (
 	// digest, signature and recovery id given. Usually the id belongs to a
 	// different signature: negating s flips it.
 	ErrRecoveryFailed = errors.New("secp256k1: public key recovery failed")
+
+	// ErrInvalidTweak means a tweak is not SeckeyLen long or not below the
+	// curve order, or adding it gave zero or the point at infinity.
+	ErrInvalidTweak = errors.New("secp256k1: invalid tweak")
 )

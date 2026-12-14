@@ -92,6 +92,61 @@ func (k *PrivateKey) IsZero() bool {
 	return subtle.ConstantTimeCompare(k.key[:], z[:]) == 1
 }
 
+// SharedPoint returns k·pub, the raw ECDH point. How it is hashed into a
+// secret is the protocol's choice, so none is applied here.
+//
+// The multiplication is not constant-time, as in dcrd's own ECDH.
+func (k *PrivateKey) SharedPoint(pub *PublicKey) (*PublicKey, error) {
+	var (
+		p, r secp256k1.JacobianPoint
+		out  [PubkeyCompressedLen]byte
+	)
+
+	if k == nil {
+		return nil, ErrInvalidPrivateKey
+	}
+	if pub == nil {
+		return nil, ErrInvalidPublicKey
+	}
+
+	pub.point().AsJacobian(&p)
+	secp256k1.ScalarMultNonConst(&k.scalar().Key, &p, &r)
+	r.ToAffine()
+	copy(out[:], secp256k1.NewPublicKey(&r.X, &r.Y).SerializeCompressed())
+	return &PublicKey{
+		key: out,
+	}, nil
+}
+
+// TweakAdd returns k + t mod n, as libsecp256k1's seckey_tweak_add does.
+// t must be a 32-byte scalar below n, and the sum must not be zero.
+func (k *PrivateKey) TweakAdd(t []byte) (*PrivateKey, error) {
+	var (
+		ts      secp256k1.ModNScalar
+		tb, out [SeckeyLen]byte
+	)
+
+	if k == nil {
+		return nil, ErrInvalidPrivateKey
+	}
+	if len(t) != SeckeyLen {
+		return nil, ErrInvalidTweak
+	}
+	copy(tb[:], t)
+	if ts.SetBytes(&tb) != 0 {
+		return nil, ErrInvalidTweak
+	}
+
+	s := k.scalar().Key
+	s.Add(&ts)
+	if s.IsZero() {
+		return nil, ErrInvalidTweak
+	}
+
+	s.PutBytes(&out)
+	return PrivateKeyFromBytes(out[:])
+}
+
 // scalar is k in the form dcrd's signing takes.
 func (k *PrivateKey) scalar() *secp256k1.PrivateKey {
 	var s secp256k1.ModNScalar
